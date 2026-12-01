@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tata Play Retention &amp; Support Copilot - project tour</title>
+<meta name="description" content="An animated tour of the four Parts of the capstone: data foundation, churn prediction, segments and revenue at risk, and the support copilot.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="progress"></div>
+<nav class="top" aria-label="Sections">
+  <span class="brand"><i></i>Retention Copilot</span>
+  <a href="#architecture" class="keep">Architecture</a>
+  <a href="#part-a">Part A</a><a href="#part-b">Part B</a><a href="#part-c">Part C</a><a href="#part-d">Part D</a>
+  <a href="#reproduce">Reproduce</a><a href="#limits">Limits</a>
+  <button id="theme" aria-label="Toggle light or dark theme" title="Toggle theme">&#9680;</button>
+</nav>
+
+<header id="hero">
+  <canvas id="net" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <div class="eyebrow reveal"><b>CAPSTONE</b> Tata Play · synthetic data · INR</div>
+    <h1 class="reveal d1">One tool that finds who will <em>leave</em>, what it is <em>worth</em>, and what to <em>say</em> to them.</h1>
+    <p class="lead reveal d2">Four connected Parts turn messy exports into a trusted database, a churn model you can trust, customer segments with revenue at risk, and a support copilot that answers from the company's own policy documents.</p>
+    <div class="tiles reveal d3">
+      <div class="tile"><div class="v" data-count="2400" data-fmt="int">0</div><div class="l">subscribers analysed</div></div>
+      <div class="tile"><div class="v" data-count="56" data-fmt="pct0" data-prefix="-">0</div><div class="l">lower cost than doing nothing (test set)</div></div>
+      <div class="tile"><div class="v" data-count="97.26" data-fmt="pct2">0</div><div class="l">ticket classification accuracy, few-shot</div></div>
+      <div class="tile"><div class="v" data-count="228" data-fmt="int">0</div><div class="l">reference checks passing</div></div>
+    </div>
+  </div>
+  <div class="scroll-hint">scroll</div>
+</header>
+
+<section id="architecture">
+  <div class="wrap">
+    <div class="eyebrow reveal"><b>01</b> Architecture</div>
+    <h2 class="reveal d1">Every Part feeds the next.</h2>
+    <p class="lead reveal d2">An early mistake travels forward, so each Part checks its numbers against reference values before the next one reads its output. Click a block to see what it does.</p>
+    <div class="card reveal d2" style="padding:14px 10px 18px">
+      <svg id="arch-svg" viewBox="0 0 1160 470" role="img" aria-label="Data flow between the supplied files and Parts A to D"></svg>
+      <div id="arch-detail" style="padding:6px 18px 0"></div>
+    </div>
+  </div>
+</section>
+
+<section id="part-a">
+  <div class="wrap">
+    <div class="eyebrow reveal"><b>PART A</b> Data foundation</div>
+    <h2 class="reveal d1">From messy exports to a database you can trust.</h2>
+    <p class="lead reveal d2">The raw files hold duplicates, 22 spellings of 7 cities, impossible ages and text where numbers belong. Part A audits, cleans (never filling a missing value), stores three tables in SQLite and queries them.</p>
+    <div class="grid g2">
+      <div class="card reveal">
+        <h3>22 spellings, 7 cities</h3><div class="sub">Trim, ignore case, map each spelling to one city</div>
+        <div class="chips" id="city-chips"></div>
+        <button class="btn" id="city-btn" style="margin-top:14px">Clean it</button>
+      </div>
+      <div class="card reveal d1">
+        <h3>What the cleaning changed</h3><div class="sub">Exact counts from the cleaning log</div>
+        <div class="pair"><span class="from">2,415</span><span class="arrow">&rarr;</span><span class="to" data-count="2400" data-fmt="int">0</span><span class="sub" style="margin:0">subscribers (15 duplicates)</span></div>
+        <div class="pair"><span class="from">13,055</span><span class="arrow">&rarr;</span><span class="to" data-count="12985" data-fmt="int">0</span><span class="sub" style="margin:0">recharges (60 duplicates, 10 orphans)</span></div>
+        <div class="pair"><span class="from">366</span><span class="arrow">&rarr;</span><span class="to" data-count="364" data-fmt="int">0</span><span class="sub" style="margin:0">text amounts rebuilt (<code>INR 498</code> &rarr; 498)</span></div>
+        <p class="note">104 ages and 114 payment modes stay missing on purpose. Imputing them here would let test rows influence training statistics, so it happens inside the Part B pipeline.</p>
+      </div>
+      <div class="card reveal" style="grid-column:1/-1">
+        <h3>Q1: revenue by plan</h3><div class="sub">Successful recharges only, INNER JOIN of recharges, subscribers and plans (INR)</div>
+        <div class="chart" id="plan-bars"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="part-b">
+  <div class="wrap">
+    <div class="eyebrow reveal"><b>PART B</b> Churn prediction you can trust</div>
+    <h2 class="reveal d1">A 96% score that should make you suspicious.</h2>
+    <p class="lead reveal d2">Two columns recorded while a subscriber is leaving give a near-perfect model that cannot exist on the day you need the prediction. Remove them and the honest score appears; then pick the alert threshold by what mistakes cost.</p>
+    <div class="grid g2">
+      <div class="card reveal">
+        <h3>The leakage experiment</h3><div class="sub">Random forest, churn-class F1 on the validation set</div>
+        <div class="chart" id="leak-bars"></div>
+        <p class="note"><code>closure_request_logged</code> and <code>next_cycle_recharge_inr</code> are consequences of churn, so the leaky score measures reading the answer, not predicting it.</p>
+      </div>
+      <div class="card reveal d1">
+        <h3>Overfitting, in one sweep</h3><div class="sub">Decision tree depth 1 to 10</div>
+        <div class="chart" id="depth-chart"></div>
+      </div>
+      <div class="card reveal" style="grid-column:1/-1">
+        <h3>Choose the threshold by cost</h3>
+        <div class="sub">A missed churner costs INR 1,200; a needless offer costs INR 300. Drag the threshold on the validation set.</div>
+        <div class="slider-row"><label for="th">Alert when probability &ge;</label><input type="range" id="th" min="0" max="16" value="4" step="1"><b id="th-val" class="mono">0.30</b></div>
+        <div class="readout" id="th-readout"></div>
+        <div class="chart" id="cost-chart"></div>
+      </div>
+      <div class="card reveal">
+        <h3>The test set, scored once</h3><div class="sub">Random forest at threshold 0.30 (480 subscribers)</div>
+        <div class="confusion" id="confusion"></div>
+      </div>
+      <div class="card reveal d1">
+        <h3>What that is worth</h3><div class="sub">Total cost on the test set (INR)</div>
+        <div class="chart" id="policy-bars"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="part-c">
+  <div class="wrap">
+    <div class="eyebrow reveal"><b>PART C</b> Segments, spend model, revenue at risk</div>
+    <h2 class="reveal d1">Not every subscriber needs the same treatment.</h2>
+    <p class="lead reveal d2">K-means groups all 2,400 subscribers by tenure, viewing hours and monthly recharge. Each panel highlights one segment against the rest. Hover a dot for its details.</p>
+    <div class="card reveal d2"><div class="panels" id="panels"></div>
+      <p class="note">A new subscriber (4 months, 15 hours a week, INR 520) lands in <b>At-Risk</b> at distance 0.15 from its centre, computed by hand and confirmed with <code>kmeans.predict</code>. The pulsing ring in the At-Risk panel is that subscriber.</p></div>
+    <div class="grid g2" style="margin-top:20px">
+      <div class="card reveal">
+        <h3>Correlated features</h3><div class="sub">Pairs above 0.9 make single coefficients untrustworthy</div>
+        <div class="heat" id="heat"></div>
+      </div>
+      <div class="card reveal d1">
+        <h3>Ridge steadies the coefficient</h3><div class="sub">Coefficient of <code>hours_watched_per_week</code> over five 80% subsamples</div>
+        <div class="chart" id="stability"></div>
+      </div>
+      <div class="card reveal" style="grid-column:1/-1">
+        <h3>The 15 subscribers with the most revenue at risk</h3><div class="sub">churn probability &times; predicted next-cycle recharge (INR). 12 of the 15 actually churned.</div>
+        <div class="chart" id="risk-bars"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="part-d">
+  <div class="wrap">
+    <div class="eyebrow reveal"><b>PART D</b> Support copilot</div>
+    <h2 class="reveal d1">Language models you can check.</h2>
+    <p class="lead reveal d2">Every model call goes through an offline mock, so the whole copilot runs with no key, no network and no cost. Explore its five pieces.</p>
+    <div class="tabs reveal d2" role="tablist" id="d-tabs"></div>
+    <div id="d-panes" class="reveal d3"></div>
+  </div>
+</section>
+
+<section id="reproduce">
+  <div class="wrap">
+    <div class="eyebrow reveal"><b>05</b> Reproducibility</div>
+    <h2 class="reveal d1">One command per step, identical results every time.</h2>
+    <p class="lead reveal d2">Seeds are fixed, so a clean clone reproduces every output file byte for byte. A checker script compares 228 numbers against the brief's reference values.</p>
+    <div class="term reveal d2" id="term" aria-label="Terminal replay of the reproduce commands"></div>
+  </div>
+</section>
+
+<section id="limits">
+  <div class="wrap">
+    <div class="eyebrow reveal"><b>06</b> Honest limits</div>
+    <h2 class="reveal d1">What these numbers do not prove.</h2>
+    <div class="grid g3" style="margin-top:20px" id="limit-cards"></div>
+  </div>
+</section>
+
+<footer>Built with plain HTML, CSS and JavaScript. All data is synthetic and fictional; all money is in Indian Rupees.</footer>
+<div id="tip" role="tooltip"></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
